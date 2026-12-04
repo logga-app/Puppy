@@ -1,0 +1,247 @@
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: 'read'
+  id-token: 'write'
+
+jobs:
+  test:
+    runs-on: depot-macos-27
+    env:
+      ARCHIL_MOUNT_TOKEN: ${{ secrets.ARCHIL_MOUNT_TOKEN }}
+    steps:
+      - name: configure aws credentials
+        uses: aws-actions/configure-aws-credentials@6
+        with:
+          role-to-assume: arn:aws:iam::375021575472:role/depot-ci
+          aws-region: us-east-1
+      - name: public ip
+        run: |
+            curl https://checkip.amazonaws.com
+      - name: pull
+        run: |
+            echo "Here"
+            sw_vers
+            df -h
+            system_profiler SPDeveloperToolsDataType
+            sysctl -n hw.ncpu
+            sysctl hw.memsize
+            xcode-select --print-path
+            sudo xcode-select -s /Applications/Xcode_27.3_beta.app
+            # tailscale status
+            # entire --version || true
+            # which rustc && cargo --version
+      # - name: fio
+      #   run: |
+      #       sudo apt-get install -y fio
+      #       sudo fio --name=fsync-lat --filename=/root/fio.dat --size=8G \
+      #             --rw=write --bs=8k --ioengine=psync --iodepth=1 --numjobs=1 \
+      #             --fdatasync=1 --time_based --runtime=180 \
+      #             --lat_percentiles=1
+      #       echo "=== SECOND RUN ==="
+      #       sudo fio --name=fsync-lat --filename=/root/fio.dat --size=8G \
+      #             --rw=write --bs=8k --ioengine=psync --iodepth=1 --numjobs=1 \
+      #             --fdatasync=1 --time_based --runtime=180 \
+      #             --lat_percentiles=1
+      # - name: docker bench
+      #   run: |
+      #       sleep 5
+      #       mkdir -p pgtest
+      #       docker run --rm -v pgtest:/test postgres:16 \
+      #       pg_test_fsync -f /test/fsync.out
+      #- name: test
+      #  run: |
+      #    set -euxo pipefail
+#
+      #    # --- Install the stargz storage backend (containerd-stargz-grpc snapshotter) ---
+      #    STARGZ_VERSION=0.16.3
+      #    ARCH=$(dpkg --print-architecture)
+      #    curl -sSL -o /tmp/stargz.tar.gz \
+      #      "https://github.com/containerd/stargz-snapshotter/releases/download/v${STARGZ_VERSION}/stargz-snapshotter-v${STARGZ_VERSION}-linux-${ARCH}.tar.gz"
+      #    sudo tar -C /usr/local/bin -xvf /tmp/stargz.tar.gz containerd-stargz-grpc ctr-remote
+#
+      #    # Snapshotter config
+      #    sudo mkdir -p /etc/containerd-stargz-grpc
+      #    cat <<'EOF' | sudo tee /etc/containerd-stargz-grpc/config.toml
+      #    [cri_keychain]
+      #    enable_keychain = true
+      #    EOF
+#
+      #    # Start the stargz snapshotter daemon (no systemd on this runner)
+      #    sudo mkdir -p /run/containerd-stargz-grpc
+      #    sudo containerd-stargz-grpc \
+      #      --log-level=debug \
+      #      --address=/run/containerd-stargz-grpc/containerd-stargz-grpc.sock \
+      #      --config=/etc/containerd-stargz-grpc/config.toml \
+      #      >/tmp/stargz-grpc.log 2>&1 &
+      #    sleep 3
+#
+      #    # --- Run a SYSTEM containerd that knows about the stargz proxy plugin ---
+      #    # dockerd's *embedded* containerd ignores /etc/containerd/config.toml, so
+      #    # its snapshotter list never includes "stargz" ("configured driver stargz
+      #    # not available"). We instead run our own containerd with the proxy plugin
+      #    # registered and point dockerd at it.
+      #    sudo mkdir -p /etc/containerd
+      #    containerd config default | sudo tee /etc/containerd/config.toml >/dev/null
+      #    cat <<'EOF' | sudo tee -a /etc/containerd/config.toml
+      #    [proxy_plugins.stargz]
+      #      type = "snapshot"
+      #      address = "/run/containerd-stargz-grpc/containerd-stargz-grpc.sock"
+      #    EOF
+#
+      #    # Start system containerd in the background (no systemd on this runner)
+      #    sudo containerd --config /etc/containerd/config.toml >/tmp/containerd.log 2>&1 &
+      #    sleep 3
+#
+      #    # Point dockerd at the system containerd (which has the stargz snapshotter)
+      #    # and select stargz as the snapshotter via the containerd image store.
+      #    sudo mkdir -p /etc/docker
+      #    cat <<'EOF' | sudo tee /etc/docker/daemon.json
+      #    {"max-concurrent-downloads": 50, "max-concurrent-uploads": 50, "features":{"containerd-snapshotter":true},"storage-driver":"stargz","containerd":"/run/containerd/containerd.sock"}
+      #    EOF	
+#
+      #    # --- Restart Docker via the init.d script ---
+      #    sudo /etc/init.d/docker restart || true
+#
+      #    # Wait for the daemon to actually accept connections (up to ~60s)
+      #    ok=0
+      #    for i in $(seq 1 30); do
+      #      if docker info >/dev/null 2>&1; then ok=1; break; fi
+      #      echo "waiting for docker daemon... ($i)"
+      #      sleep 2
+      #    done
+#
+      #    if [ "$ok" -ne 1 ]; then
+      #      echo "=== docker daemon did not come up; dumping diagnostics ==="
+      #      echo "--- /etc/docker/daemon.json ---"; cat /etc/docker/daemon.json || true
+      #      echo "--- /etc/init.d/docker ---"; sudo cat /etc/init.d/docker || true
+      #      echo "--- system containerd log ---"; cat /tmp/containerd.log || true
+      #      echo "--- stargz-grpc log ---"; cat /tmp/stargz-grpc.log || true
+      #      echo "--- docker init.d status ---"; sudo /etc/init.d/docker status || true
+      #      echo "--- /var/log/docker.log ---"; sudo tail -n 200 /var/log/docker.log 2>/dev/null || true
+      #      echo "--- dockerd (syslog) ---"; sudo tail -n 200 /var/log/syslog 2>/dev/null | grep -i docker || true
+      #      exit 1
+      #    fi
+#
+      #    # --- Show the resulting Docker configuration ---
+      #    docker info
+      #    echo "--- snapshotter in use ---"
+      #    docker info --format '{{.DriverStatus}}' || true
+      - name: checkout 
+        run: |
+            git clone https://github.com/tree-sitter/tree-sitter
+      - name: install rust toolchain
+        run: |
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
+            . "$HOME/.cargo/env"  
+            rustup toolchain install stable --profile minimal
+            rustup default stable
+            cargo --version
+      - name: build with dependency download
+        run: |
+            # sw_vers
+            # sysctl -n hw.ncpu
+            # sysctl hw.memsize
+            # which xcpretty || true
+            # which gem || true
+            cd tree-sitter
+            cargo build --release
+      #- name: fio
+      #  run: |
+      #    sudo apt-get install fio -y
+      #    sudo fio --name=write_throughput --directory=/tmp --numjobs=8 --size=10G --time_based --runtime=60s --ramp_time=2s --ioengine=io_uring --direct=1 --verify=0 --bs=1M --iodepth=64 --rw=read --group_reporting=1
+      #- name: test
+      #  run: |
+      #    lscpu
+      #    mount
+      #    df -h
+      #    swapon
+      #    cat /proc/self/mountinfo
+      #    cat /proc/diskstats
+      # - uses: depot/snapshot-action@dfa4ba12b91874f7afa291a271b8e407845f0c0f
+      #   env:
+      #     REGISTRY_USERNAME: x-token
+      #     REGISTRY_PASSWORD: ${{ secrets.DEPOT_GOLLER_ORG_TOKEN }}
+      #   with:
+      #     image: cl0wyyk6k39487ebgraxasinja.registry.depot.dev/base:snapshot-env-var
+      #     version: v1.2.20-alpha.2
+      #     env-mask: |
+      #       TEST_ENV2
+
+      #- name: test archil
+      #  run: |
+      #    sudo mkdir -p /mnt/data
+      #    curl -s https://archil.com/install | sh
+      #    curl -s -X POST -H "Accept: application/json" "169.254.169.253:80/archil/disk-token?disk=linux-iso&disk_path=/mnt/data" > /tmp/disk-token
+      #    echo "=== raw disk-token response ==="
+      #    cat /tmp/disk-token
+      #    echo "=== end ==="
+      #    export ARCHIL_MOUNT_TOKEN=$(jq -r '.token' /tmp/disk-token)
+      #    export IDENTIFIER=$(jq -r '.identifier' /tmp/disk-token)
+      #    mapfile -t ARGS < <(jq -r '.args[]' /tmp/disk-token)
+#
+      #    sudo --preserve-env=ARCHIL_MOUNT_TOKEN archil mount "${ARGS[@]}"
+      #    # archil checkout -f /mnt/data/ -y
+      #    # sudo chown -R runner:runner /mnt/data/
+      #    # mkdir -p /mnt/data/somedir
+      #    # mkdir -p /mnt/data/somedir2
+      #    # archil checkin /mnt/data/
+      #    # echo "newcontent" > /mnt/data/somedir/some.txt
+      #    # echo "newcontent2" > /mnt/data/somedir2/some.txt
+      #    # sudo archil unmount /mnt/data/
+      #    echo "asd" > /mnt/data/somedir2/some.txt
+      #    curl -X DELETE "169.254.169.253:80/archil/disk-token?disk=linux-iso&identifier=$IDENTIFIER"
+
+      # - uses: depot/cache-mount@1
+      #   with:
+      #     path: /mnt/data
+      #     name: new-disk
+      #     write-lock: |
+      #       /mnt/data/2
+      # - uses: depot/cache-mount@1
+      #   with:
+      #     path: /mnt/data2
+      #     name: linux-iso
+      # - name: list
+      #   run: |
+      #     ls -la /mnt/data/
+      #     ls -la /mnt/data2/
+      # - name: write
+      #   run: |
+      #     mkdir -p /mnt/data/2/new
+
+
+      # - name: measure btrfs rw
+      #   run: |
+      #     sudo apt-get install fio -y
+      #     sudo fio --name=write_throughput --directory=/tmp --numjobs=8 --size=10G --time_based --runtime=60s --ramp_time=2s --ioengine=io_uring --direct=1 --verify=0 --bs=1M --iodepth=64 --rw=write --group_reporting=1
+  #- name: measure docker with ext4 backend
+  #  run: |
+  #    df -h
+  #    docker run --rm alpine sh -c "apk add --no-cache fio && fio --name=write_throughput --directory=/tmp --numjobs=8 --size=10G --time_based --runtime=60s --ramp_time=2s --ioengine=libaio --direct=1 --verify=0 --bs=1M --iodepth=64 --rw=write --group_reporting=1"
+    # # # - name: measure docker with btrfs backend
+    #   run: |
+    #     sudo /etc/init.d/docker stop
+    #     sudo umount /var/lib/docker
+    #     sudo mkdir /rw/howdy
+    #     sudo mount --bind /rw/howdy /var/lib/docker
+    #     sudo mkdir -p /run/user/1001
+    #     sudo chown 1001:1001 /run/user/1001
+    #     sudo /etc/init.d/docker restart
+    #     sleep 2
+    #     docker run --rm alpine sh -c "apk add --no-cache fio && fio --name=write_throughput --directory=/tmp --numjobs=8 --size=10G --time_based --runtime=60s --ramp_time=2s --ioengine=libaio --direct=1 --verify=0 --bs=1M --iodepth=64 --rw=write --group_reporting=1"
+    #     docker system prune -a --volumes -f
+
+      # - uses: DeterminateSystems/determinate-nix-action@v3
+      #   with:
+      #     force-no-systemd: true
+      #     verbose: true
+      # - name: test
+      #   if: always()
+      #   run: |
+      #     . /nix/var/nix/profiles/default/etc/profile.d/nix-daemon.sh
+      #     nix --version
+      #     sleep 100
+
