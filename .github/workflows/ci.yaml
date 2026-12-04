@@ -12,11 +12,6 @@ jobs:
     env:
       ARCHIL_MOUNT_TOKEN: ${{ secrets.ARCHIL_MOUNT_TOKEN }}
     steps:
-      - name: configure aws credentials
-        uses: aws-actions/configure-aws-credentials@6
-        with:
-          role-to-assume: arn:aws:iam::375021575472:role/depot-ci
-          aws-region: us-east-1
       - name: public ip
         run: |
             curl https://checkip.amazonaws.com
